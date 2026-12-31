@@ -19,6 +19,8 @@ jobs:
         with:
           channel: stable
           cache: true
+      # The repository stores only Dart sources; generate native platform folders in CI.
+      - run: flutter create --platforms=android,web .
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
       - run: flutter build apk --release
