@@ -6,11 +6,39 @@ class PixelOrbitGame extends FlameGame {
   final _random = math.Random();
   final List<_Enemy> _enemies = [];
   final List<_Shot> _shots = [];
+  final List<_Impact> _impacts = [];
   double _spawnTimer = 0, _fireTimer = 0, _coreHp = 100;
+  double _manualCooldown = 0;
   int _credits = 0, _wave = 1, _kills = 0;
 
   @override
   Color backgroundColor() => const Color(0xFF080B14);
+
+  // The player can actively defend by tapping or dragging across enemies.
+  // This is separate from the automatic core turret.
+  void manualStrikeAt(double x, double y) {
+    if (_coreHp <= 0 || _manualCooldown > 0) return;
+    _manualCooldown = .075;
+    _impacts.add(_Impact(x, y));
+    _Enemy? target;
+    var best = 44.0 * 44.0;
+    for (final enemy in _enemies) {
+      final dx = enemy.x - x, dy = enemy.y - y;
+      final distanceSquared = dx * dx + dy * dy;
+      if (distanceSquared < best) {
+        best = distanceSquared;
+        target = enemy;
+      }
+    }
+    if (target != null) {
+      target.hp -= 2;
+      target.flash = .12;
+      if (target.hp <= 0) {
+        _credits += 2;
+        _kills++;
+      }
+    }
+  }
 
   @override
   void render(Canvas canvas) {
@@ -49,8 +77,15 @@ class PixelOrbitGame extends FlameGame {
       final p = Offset(e.x, e.y);
       canvas.drawCircle(p, e.radius + 5, Paint()..color = const Color(0x33FF637D)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6));
-      canvas.drawCircle(p, e.radius, Paint()..color = const Color(0xFFFF7188));
+      canvas.drawCircle(p, e.radius, Paint()..color = e.flash > 0
+        ? const Color(0xFFFFFFFF) : const Color(0xFFFF7188));
       canvas.drawCircle(p, e.radius * .42, Paint()..color = const Color(0xFF351B35));
+    }
+    for (final impact in _impacts) {
+      final progress = 1 - (impact.life / .22).clamp(0.0, 1.0);
+      canvas.drawCircle(Offset(impact.x, impact.y), 7 + progress * 23,
+        Paint()..color = Color.fromARGB((150 * (1 - progress)).round(), 114, 230, 255)
+          ..style = PaintingStyle.stroke..strokeWidth = 2);
     }
     _drawHud(canvas);
   }
@@ -87,6 +122,7 @@ class PixelOrbitGame extends FlameGame {
   @override
   void update(double dt) {
     super.update(dt);
+    _manualCooldown = math.max(0, _manualCooldown - dt);
     if (_coreHp <= 0) return;
     _spawnTimer += dt;
     _fireTimer += dt;
@@ -101,6 +137,7 @@ class PixelOrbitGame extends FlameGame {
     }
     final cx = size.x / 2, cy = size.y / 2;
     for (final e in _enemies) {
+      e.flash = math.max(0, e.flash - dt);
       final dx = cx - e.x, dy = cy - e.y;
       final d = math.sqrt(dx * dx + dy * dy);
       if (d > 1) { e.x += dx / d * e.speed * dt; e.y += dy / d * e.speed * dt; }
@@ -117,6 +154,8 @@ class PixelOrbitGame extends FlameGame {
         }
       }
     }
+    for (final impact in _impacts) { impact.life -= dt; }
+    _impacts.removeWhere((impact) => impact.life <= 0);
     _shots.removeWhere((s) => s.life <= 0 || s.hit);
     _enemies.removeWhere((e) => e.hp <= 0);
     _wave = 1 + _kills ~/ 12;
@@ -147,7 +186,7 @@ class PixelOrbitGame extends FlameGame {
 
 class _Enemy {
   _Enemy(this.x, this.y, this.hp, this.speed, this.radius);
-  double x, y, speed, radius;
+  double x, y, speed, radius, flash = 0;
   int hp;
 }
 class _Shot {
@@ -155,4 +194,9 @@ class _Shot {
   double x, y, vx, vy;
   double life = 1.5;
   bool hit = false;
+}
+class _Impact {
+  _Impact(this.x, this.y);
+  double x, y;
+  double life = .22;
 }
