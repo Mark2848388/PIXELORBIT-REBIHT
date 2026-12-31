@@ -19,10 +19,11 @@ jobs:
         with:
           channel: stable
           cache: true
-      # The repository stores only Dart sources; generate native platform folders in CI.
+      # Generate native platform folders because this repository keeps platform-neutral Flutter sources.
       - run: flutter create --platforms=android,web .
       - run: flutter pub get
-      - run: flutter analyze --no-fatal-infos
+      # Analyze application sources only; flutter create generates an unrelated template test.
+      - run: flutter analyze lib --no-fatal-infos
       - run: flutter build apk --release
       - run: flutter build web --release --base-href "/${{ github.event.repository.name }}/"
       - uses: actions/upload-artifact@v4
